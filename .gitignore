@@ -1,0 +1,18 @@
+# Datos locales y volúmenes
+data/minio/
+data/postgres/
+data/seed/*.parquet
+data/seed/*.csv
+
+# Notebooks: checkpoints
+notebooks/.ipynb_checkpoints/
+
+# Spark / logs
+**/spark-warehouse/
+*.log
+
+# Secrets locales (este .env es de laboratorio; en real usar secretos)
+# .env
+
+# Repo de Ranger clonado para construir imágenes
+ranger-src/

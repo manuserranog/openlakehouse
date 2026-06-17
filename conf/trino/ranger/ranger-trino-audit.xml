@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-stylesheet type="text/xsl" href="configuration.xsl"?>
+<!--
+  Audit en modo log4j (a los logs de Trino). NO usamos el Solr kerberizado de
+  Ranger para evitar tener que montar keytabs/Kerberos en el Trino del lakehouse.
+  La autorización SÍ se aplica; los eventos van al log de Trino, no a la UI de Ranger.
+-->
+<configuration xmlns:xi="http://www.w3.org/2001/XInclude">
+  <property>
+    <name>xasecure.audit.is.enabled</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>xasecure.audit.destination.log4j</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>xasecure.audit.destination.log4j.logger</name>
+    <value>ranger.audit</value>
+  </property>
+  <property>
+    <name>xasecure.audit.destination.solr</name>
+    <value>false</value>
+  </property>
+</configuration>

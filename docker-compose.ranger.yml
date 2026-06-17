@@ -1,0 +1,40 @@
+# ─────────────────────────────────────────────────────────────────────
+#  GOBERNANZA — conecta el Trino del lakehouse a un Apache Ranger EXISTENTE
+#  (el stack oficial de apache/ranger corriendo en la red 'rangernw').
+#
+#  Requisitos previos:
+#    1. Tener el Ranger de apache/ranger arrancado (red rangernw, admin en :6080).
+#       Ej.:  cd ~/ranger/dev-support/ranger-docker
+#             RANGER_DB_TYPE=postgres docker compose -f docker-compose.ranger.yml up -d
+#    2. Haber registrado un servicio 'trino' en Ranger Admin (ver conf/ranger/README.md).
+#
+#  Uso:
+#    docker compose -f docker-compose.yml -f docker-compose.ranger.yml up -d trino
+#
+#  Esto recrea SOLO Trino, conectado además a 'rangernw' y con el plugin Ranger
+#  activado. La autorización va por REST a http://ranger:6080 (sin Kerberos);
+#  el audit se queda en log4j (logs de Trino), no en el Solr kerberizado de Ranger.
+# ─────────────────────────────────────────────────────────────────────
+
+networks:
+  rangernw:
+    name: rangernw
+    external: true
+
+services:
+  trino:
+    networks:
+      - lake
+      - rangernw
+    volumes:
+      - ./conf/trino/ranger/access-control.properties:/etc/trino/access-control.properties:ro
+      - ./conf/trino/ranger/ranger-trino-security.xml:/etc/trino/ranger-trino-security.xml:ro
+      - ./conf/trino/ranger/ranger-trino-audit.xml:/etc/trino/ranger-trino-audit.xml:ro
+      - ./conf/trino/ranger/ranger-policymgr-ssl.xml:/etc/trino/ranger-policymgr-ssl.xml:ro
+
+  # Spark/Jupyter también en rangernw para que el notebook de gobernanza
+  # pueda llamar a la API REST de Ranger (http://ranger:6080).
+  spark:
+    networks:
+      - lake
+      - rangernw

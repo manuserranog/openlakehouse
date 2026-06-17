@@ -1,0 +1,23 @@
+{
+  "folders": {},
+  "connections": {
+    "trino-lakehouse": {
+      "provider": "generic",
+      "driver": "trino_jdbc",
+      "name": "Trino Lakehouse",
+      "description": "Lakehouse Trino — catalogos iceberg, delta, hive",
+      "save-password": true,
+      "show-system-objects": true,
+      "read-only": false,
+      "configuration": {
+        "host": "trino",
+        "port": "8080",
+        "url": "jdbc:trino://trino:8080",
+        "auth-model": "native",
+        "type": "dev",
+        "provider-properties": {},
+        "properties": {}
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+name: 'datalake'
+version: '1.0.0'
+profile: 'datalake'
+
+model-paths: ["models"]
+
+models:
+  datalake:
+    +materialized: table

@@ -1,0 +1,145 @@
+# ─────────────────────────────────────────────────────────────────────
+#  NÚCLEO del Data Lakehouse  (Fases 1 + 2)
+#  MinIO (S3) · PostgreSQL · Hive Metastore · Trino · Spark + Jupyter
+#
+#  Arranque:   docker compose up -d
+#  (los ficheros de Ranger / Airflow / OpenMetadata son compose aparte)
+# ─────────────────────────────────────────────────────────────────────
+
+networks:
+  lake:
+    name: lake
+
+volumes:
+  minio-data:
+  postgres-data:
+
+services:
+
+  # ── Almacenamiento de objetos S3 ───────────────────────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "9000:9000"   # API S3
+      - "9001:9001"   # consola web
+    volumes:
+      - minio-data:/data
+    networks: [lake]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Crea los buckets al arrancar y sale ─────────────────────────────
+  minio-init:
+    image: minio/mc:latest
+    container_name: minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      WAREHOUSE_BUCKET: ${WAREHOUSE_BUCKET}
+      RAW_BUCKET: ${RAW_BUCKET}
+      DBT_BUCKET: ${DBT_BUCKET}
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD};
+      mc mb -p local/$${WAREHOUSE_BUCKET};
+      mc mb -p local/$${RAW_BUCKET};
+      mc mb -p local/$${DBT_BUCKET};
+      mc anonymous set download local/$${RAW_BUCKET};
+      echo 'Buckets listos'; exit 0;
+      "
+    networks: [lake]
+
+  # ── Metadatos relacionales (HMS, Airflow, ...) ──────────────────────
+  postgres:
+    image: postgres:16
+    container_name: postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      METASTORE_DB: ${METASTORE_DB}
+      AIRFLOW_DB: ${AIRFLOW_DB}
+    ports:
+      # 5433 en el host para no chocar con el Postgres de Ranger (5432).
+      # Internamente sigue siendo 5432; los servicios usan el host 'postgres'.
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/postgres-init:/docker-entrypoint-initdb.d:ro
+    networks: [lake]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Hive Metastore standalone (catálogo Iceberg + Hive) ─────────────
+  hive-metastore:
+    build:
+      context: ./conf/hive
+      args:
+        HIVE_IMAGE: ${HIVE_IMAGE}
+    image: datalake/hive-metastore:4.0.1
+    container_name: hive-metastore
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      SERVICE_NAME: metastore
+      DB_DRIVER: postgres
+      # schematool usa estas opciones para inicializar el esquema (idempotente en Hive 4)
+      SERVICE_OPTS: >-
+        -Djavax.jdo.option.ConnectionDriverName=org.postgresql.Driver
+        -Djavax.jdo.option.ConnectionURL=jdbc:postgresql://postgres:5432/${METASTORE_DB}
+        -Djavax.jdo.option.ConnectionUserName=${POSTGRES_USER}
+        -Djavax.jdo.option.ConnectionPassword=${POSTGRES_PASSWORD}
+    ports:
+      - "${HMS_PORT}:9083"
+    volumes:
+      - ./conf/hive/metastore-site.xml:/opt/hive/conf/metastore-site.xml:ro
+    networks: [lake]
+
+  # ── Trino: SQL interactivo y federado ───────────────────────────────
+  trino:
+    image: ${TRINO_IMAGE}
+    container_name: trino
+    depends_on:
+      - hive-metastore
+    ports:
+      - "${TRINO_PORT}:8080"
+    volumes:
+      - ./conf/trino/config.properties:/etc/trino/config.properties:ro
+      - ./conf/trino/jvm.config:/etc/trino/jvm.config:ro
+      - ./conf/trino/catalog:/etc/trino/catalog:ro
+    networks: [lake]
+
+  # ── Spark + Jupyter (ETL/batch + notebooks) ─────────────────────────
+  spark:
+    image: ${SPARK_IMAGE}
+    container_name: spark
+    depends_on:
+      - hive-metastore
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+    ports:
+      - "${JUPYTER_PORT}:8888"   # Jupyter Lab
+      - "${SPARK_UI_PORT}:4040"  # Spark UI
+    volumes:
+      - ./conf/spark/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      - ./notebooks:/home/iceberg/notebooks/notebooks
+      - ./data/seed:/home/iceberg/data
+    networks: [lake]

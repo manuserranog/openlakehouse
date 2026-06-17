@@ -1,0 +1,13 @@
+# Perfil dbt-trino. dbt escribe tablas Iceberg en el catálogo 'iceberg' vía Trino.
+datalake:
+  target: dev
+  outputs:
+    dev:
+      type: trino
+      host: trino
+      port: 8080
+      user: admin
+      http_scheme: http
+      catalog: iceberg
+      schema: analytics
+      threads: 4

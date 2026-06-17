@@ -1,0 +1,74 @@
+# ─────────────────────────────────────────────────────────────────────
+#  CATÁLOGO DE DATOS — OpenMetadata  (Fase 4)
+#
+#  ⚠️  Es el componente MÁS pesado (OpenSearch + servidor). Con ~8 GB de RAM
+#      conviene arrancarlo solo (parando otros) y no junto a Ranger.
+#
+#      docker compose -f docker-compose.yml -f docker-compose.openmetadata.yml up -d \
+#        opensearch openmetadata-migrate openmetadata-server
+#
+#  UI → http://localhost:8585   (usuario admin@open-metadata.org / admin)
+#
+#  Las variables exactas pueden cambiar entre versiones: consulta el compose
+#  oficial → https://docs.open-metadata.org/latest/deployment/docker
+# ─────────────────────────────────────────────────────────────────────
+
+x-om-db-env: &om-db-env
+  DB_DRIVER_CLASS: org.postgresql.Driver
+  DB_SCHEME: postgresql
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: ${POSTGRES_USER}
+  DB_USER_PASSWORD: ${POSTGRES_PASSWORD}
+  OM_DATABASE: openmetadata_db
+  SEARCH_TYPE: opensearch
+  ELASTICSEARCH_HOST: opensearch
+  ELASTICSEARCH_PORT: "9200"
+  ELASTICSEARCH_SCHEME: http
+
+services:
+
+  # Motor de búsqueda que usa OpenMetadata para discovery
+  opensearch:
+    image: opensearchproject/opensearch:2.7.0
+    container_name: opensearch
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    ports:
+      - "9200:9200"
+    networks: [lake]
+
+  # Migración del esquema de OpenMetadata (se ejecuta una vez y sale)
+  openmetadata-migrate:
+    image: docker.getcollate.io/openmetadata/server:1.6.0
+    container_name: openmetadata-migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+      opensearch:
+        condition: service_started
+    environment:
+      <<: *om-db-env
+    # ENTRYPOINT de la imagen ya es /bin/bash, así que pasamos solo el script
+    command: ["/opt/openmetadata/bootstrap/openmetadata-ops.sh", "migrate"]
+    restart: "no"
+    networks: [lake]
+
+  # Servidor de OpenMetadata (UI + API)
+  openmetadata-server:
+    image: docker.getcollate.io/openmetadata/server:1.6.0
+    container_name: openmetadata-server
+    depends_on:
+      openmetadata-migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *om-db-env
+    ports:
+      - "${OPENMETADATA_PORT}:8585"
+      - "8586:8586"
+    networks: [lake]

@@ -1,0 +1,38 @@
+# ─────────────────────────────────────────────────────────────────────
+#  Apache Superset — BI / SQL Lab web sobre Trino  (para comparar con CloudBeaver)
+#
+#      docker compose -f docker-compose.yml -f docker-compose.superset.yml up -d superset
+#
+#  UI → http://localhost:8088   (admin / admin)
+#  Primer arranque: hace db upgrade + init (tarda 1-2 min). Metadatos en SQLite
+#  dentro del contenedor (suficiente para lab).
+#
+#  Conexión a Trino (Settings → Database Connections → + Database):
+#    SQLAlchemy URI:  trino://admin@trino:8080/iceberg
+# ─────────────────────────────────────────────────────────────────────
+
+volumes:
+  superset-home:
+
+services:
+  superset:
+    build:
+      context: ./conf/superset
+    image: datalake/superset:latest
+    container_name: superset
+    environment:
+      SUPERSET_SECRET_KEY: "lab-only-change-me-please-0123456789"
+    ports:
+      - "8088:8088"
+    volumes:
+      - superset-home:/app/superset_home
+    networks: [lake]
+    command:
+      - /bin/bash
+      - -c
+      - |
+        superset db upgrade
+        superset fab create-admin --username admin --firstname Admin --lastname User --email admin@example.com --password admin || true
+        superset init
+        superset run -h 0.0.0.0 -p 8088 --with-threads
+    restart: unless-stopped

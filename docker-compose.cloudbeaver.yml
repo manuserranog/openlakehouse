@@ -1,0 +1,29 @@
+# ─────────────────────────────────────────────────────────────────────
+#  CloudBeaver — editor/navegador SQL web (DBeaver web) sobre Trino
+#
+#      docker compose -f docker-compose.yml -f docker-compose.cloudbeaver.yml up -d cloudbeaver
+#
+#  UI → http://localhost:8978
+#  Primer arranque: asistente para crear el usuario admin de CloudBeaver.
+#  Luego crea una conexión Trino → host: trino, puerto: 8080, usuario: admin.
+# ─────────────────────────────────────────────────────────────────────
+
+volumes:
+  cloudbeaver-data:
+
+services:
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:latest
+    container_name: cloudbeaver
+    environment:
+      # Hace visible la conexión Trino preconfigurada también en acceso anónimo
+      CLOUDBEAVER_APP_GRANT_CONNECTIONS_ACCESS_TO_ANONYMOUS_TEAM: "true"
+    ports:
+      - "8978:8978"
+    volumes:
+      - cloudbeaver-data:/opt/cloudbeaver/workspace
+      # Conexión Trino preconfigurada (se siembra en el PRIMER arranque, volumen vacío).
+      # Driver generic:trino_jdbc, URL sin catálogo -> muestra iceberg/delta/hive.
+      - ./conf/cloudbeaver/data-sources.json:/opt/cloudbeaver/conf/initial-data-sources.conf:ro
+    networks: [lake]
+    restart: unless-stopped
