@@ -1,9 +1,14 @@
-# Data Lakehouse local con Docker
+# openlakehouse
 
-Lakehouse de laboratorio sobre Docker Compose: **MinIO** (S3) + **Hive Metastore**
-+ **Trino** + **Spark/Jupyter**, con **Apache Ranger** (gobernanza), **Airflow**
-(orquestación) y **OpenMetadata** (catálogo). Soporta tablas **Iceberg** y **Delta**
-a la vez sobre el mismo catálogo y almacenamiento.
+Lakehouse de **laboratorio** 100% open source sobre Docker Compose: **MinIO** (S3) +
+**Hive Metastore** + **Trino** + **Spark/Jupyter**, con **Apache Ranger** (gobernanza),
+**Airflow** (orquestación), **OpenMetadata** (catálogo) y **CloudBeaver/Superset**
+(exploración). Soporta tablas **Iceberg** y **Delta** a la vez sobre el mismo catálogo
+y almacenamiento.
+
+> ⚠️ **Solo para uso local / experimentación.** Las credenciales del repo (`.env`,
+> configs) son valores por defecto de laboratorio (`minioadmin`, `admin`, etc.).
+> **No usar tal cual en ningún entorno expuesto a internet.**
 
 ## ⚠️ Requisitos de memoria
 
