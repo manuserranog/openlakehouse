@@ -16,3 +16,4 @@ notebooks/.ipynb_checkpoints/
 
 # Repo de Ranger clonado para construir imágenes
 ranger-src/
+.build-home/
